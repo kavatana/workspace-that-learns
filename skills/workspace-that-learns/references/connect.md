@@ -31,10 +31,10 @@ Claude Code finds skills in `.claude/skills/`. Link the one copy instead of maki
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "timeout": 15, "command": "for d in . \"$(git rev-parse --show-toplevel 2>/dev/null)\"; do f=$d/.agents/skills/workspace-that-learns/scripts/check.sh; if [ -f \"$f\" ]; then exec sh \"$f\" start hook; fi; done" }] }
+      { "hooks": [{ "type": "command", "timeout": 15, "command": "d=$PWD; while [ -n \"$d\" ]; do f=$d/.agents/skills/workspace-that-learns/scripts/check.sh; if [ -f \"$f\" ]; then exec sh \"$f\" start hook; fi; d=${d%/*}; done" }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "timeout": 15, "command": "for d in . \"$(git rev-parse --show-toplevel 2>/dev/null)\"; do f=$d/.agents/skills/workspace-that-learns/scripts/check.sh; if [ -f \"$f\" ]; then exec sh \"$f\" stop hook; fi; done" }] }
+      { "hooks": [{ "type": "command", "timeout": 15, "command": "d=$PWD; while [ -n \"$d\" ]; do f=$d/.agents/skills/workspace-that-learns/scripts/check.sh; if [ -f \"$f\" ]; then exec sh \"$f\" stop hook; fi; d=${d%/*}; done" }] }
     ]
   }
 }

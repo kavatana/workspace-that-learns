@@ -1,17 +1,16 @@
 #!/bin/sh
 # Says which notes of a workspace need a second look, and where the work stands.
-# It reads text files. It never runs, sends or deletes anything that it finds in them.
+# It only reads. It changes no file here, and it never runs or sends anything that it finds in one.
 #
-#   sh check.sh start          for a new session: what needs a look, then memory/now.md
-#   sh check.sh check          only what needs a look; exit code 1 when there is something
-#   sh check.sh seal <note>    after comparing a note with its sources: remember what they look like now
-#   sh check.sh saved          memory/now.md is still right, nothing to add
-#   sh check.sh stop hook      for the app's stop event: one reminder when work was not written down
+#   sh check.sh start            for a new session: what needs a look, then memory/now.md
+#   sh check.sh check            everything that needs a look; exit code 1 when there is something
+#   sh check.sh marks <name>...  these files or folders with their marks of today, ready for a note
+#   sh check.sh stop hook        for the app's stop event: one reminder when work was not written down
 #
 # (`start hook` in an app's start event also reads which model is working.)
 #
-# A note says what it rests on. `seal` writes a short fingerprint behind each name, and when a source changes, the note
-# is reported until somebody has read both again:
+# A note says what it rests on. The mark behind a name is a short fingerprint of that file from the day when somebody
+# compared the two. When the file changes, the note is reported until somebody has read both again and put the new mark:
 #
 #   ---
 #   rests on:
@@ -19,14 +18,20 @@
 #     - messages/class.txt | 90be1f0c55a1
 #   ---
 #
-# Anywhere in a note, "until 2026-10-20" and "look again 2027-01-15" are reported once that day has passed.
+# Anywhere in a note, "until 2026-10-20" is reported after that day, and "look again 2027-01-15" from that day on.
 # The notes live in memory/. For another folder, set MEMORY: MEMORY=docs/agents sh check.sh start
 
 PATH=/usr/bin:/bin:$PATH # on Windows, other programs are also called find and sort
+LC_ALL=C                 # bytes are bytes: photos, PDFs and every alphabet are read whole
+export PATH LC_ALL
 command=${1:-}
 memory=${MEMORY:-memory}
+tab=$(printf '\t')
+line='
+'
 input=
 if [ "${2:-}" = hook ] && [ ! -t 0 ]; then input=$(cat); fi
+if command -v sha256sum >/dev/null 2>&1; then sum=sha256sum; else sum='shasum -a 256'; fi
 
 me=$(cd "$(dirname "$0")" && pwd -P)/${0##*/}
 
@@ -45,209 +50,215 @@ top=$(pwd -P)
 case $me in "$top"/*) call="sh ${me#"$top"/}" ;; *) call="sh \"$me\"" ;; esac
 
 usage() {
-  sed -n '5,11p' "$me" | sed 's/^# \{0,1\}//' >&2
+  sed -n '5,10p' "$me" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
-short_sum() {
-  if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -c1-12
+# The files below this folder. Left out: hidden names, what programs made or downloaded, and the notes themselves.
+files() {
+  find . \( -name '.?*' -o -name node_modules -o -name venv -o -name target -o -path "./$memory" \) -prune -o -type f "$@" -print
 }
 
 # A file counts by its words (not by its line ends), a folder by the names of the files in it.
-fingerprint() {
-  if [ -d "$1" ]; then
-    (cd "$1" && find . -name '.?*' -prune -o -type f -print | LC_ALL=C sort) | short_sum
-  else
-    tr -d '\r' <"$1" | short_sum
-  fi
+mark() {
+  if [ -d "$1" ]; then (cd "$1" && files | sort); else tr -d '\r' <"$1"; fi | $sum | cut -c1-12
 }
 
-# The lines under "rests on:" in the front matter of a note.
-sources() {
-  tr -d '\r' <"$1" | awk '
-    NR == 1 && $0 != "---" { exit }
-    NR > 1 && $0 == "---" { exit }
-    /^rests on:/ { on = 1; next }
-    /^[^ \t-]/ { on = 0 }
-    on && /^[ \t]*- / { sub(/^[ \t]*- +/, ""); print }'
+# Reads the start page and all notes once, and says one fact on each line:
+#   rests <page> <source> <mark>, names <file>, perhaps <file> (named on the start page), say <words for the report>
+facts() {
+  {
+    [ ! -f AGENTS.md ] || echo AGENTS.md
+    find -H "$memory" -type f -name '*.md' | sort
+  } | MODEL=$model awk -v today="$(date +%Y-%m-%d)" '
+    function rests(source, mark) {
+      sub(/[ \t]+$/, "", source)
+      if (match(source, / +\| *[0-9A-Za-z-]*$/)) {
+        mark = substr(source, RSTART, RLENGTH)
+        source = substr(source, 1, RSTART - 1)
+        gsub(/[ |]/, "", mark)
+      }
+      if (source ~ /^".*"$/ || source ~ /^\047.*\047$/) source = substr(source, 2, length(source) - 2)
+      if (source ~ /^https?:\/\//) web[++webs] = source
+      else if (source != "") print "rests\t" page "\t" source "\t" mark
+    }
+    function days(words, low, found, day) {
+      low = tolower(words)
+      while (match(low, /(until|look again)( on)?:?[ *_]+[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/)) {
+        found = substr(words, RSTART, RLENGTH)
+        day = substr(found, RLENGTH - 9)
+        if (substr(low, RSTART, 1) == "l") {
+          again = 1
+          if (day <= today) due[++dues] = page " line " n ": \"" found "\" has come"
+        } else if (day < today && page !~ /\/changes\.md$/) due[++dues] = page " line " n ": \"" found "\" has passed"
+        low = substr(low, RSTART + RLENGTH)
+        words = substr(words, RSTART + RLENGTH)
+      }
+    }
+    function named(kind, name) {
+      if (name == "" || name in seen || name ~ /[*<>${}|]|:\/\/|^mailto:|^[~\/@-]/) return
+      seen[name] = 1
+      name_of[++names] = kind "\t" name
+    }
+    function pointers(words, rest, name) {
+      rest = words
+      while (match(rest, /\]\([^)]+\)/)) {
+        name = substr(rest, RSTART + 2, RLENGTH - 3)
+        rest = substr(rest, RSTART + RLENGTH)
+        sub(/#.*/, "", name)
+        gsub(/%20/, " ", name)
+        named("names", name)
+      }
+      while (match(words, /`[^` ]+`/)) {
+        name = substr(words, RSTART + 1, RLENGTH - 2)
+        words = substr(words, RSTART + RLENGTH)
+        if (name ~ /^[A-Z][A-Za-z0-9]*\.js$/) continue # Node.js, Next.js
+        if (name ~ /\/$/ || tolower(name) ~ /\.(md|txt|pdf|docx?|xlsx?|pptx?|csv|json|ya?ml|toml|html?|s?css|[cm]?[jt]sx?|vue|py|rb|go|rs|java|kt|swift|php|cs|sql|sh|ps1|png|jpe?g|svg)$/) named("names", name)
+        else if (name ~ /\//) named("perhaps", name)
+      }
+    }
+    {
+      page = $0
+      pages[++total] = page
+      n = front = on = again = webs = 0
+      while ((getline words < page) > 0) {
+        n++
+        sub(/\r$/, "", words)
+        if (n == 1) sub(/^\357\273\277/, "", words)
+        text[page] = text[page] words "\n"
+        if (n == 1 && words == "---") front = 1
+        else if (front && words == "---") front = 0
+        else if (front && match(words, /^rests on:[ \t]*/)) { on = 1; rests(substr(words, RLENGTH + 1)) }
+        else if (front && on && match(words, /^[ \t]*- +/)) rests(substr(words, RLENGTH + 1))
+        else if (front && words ~ /^[^ \t]/) on = 0
+        days(words)
+        if (page != "AGENTS.md") continue
+        lines = n
+        pointers(words)
+        if (tried == "" && tolower(words) ~ /^tried with:/) tried = words
+      }
+      close(page)
+      for (i = 1; i <= webs && !again; i++) print "say\t" page ": \"" web[i] "\" is a web page, so this note needs a \"look again\" day"
+    }
+    END {
+      model = ENVIRON["MODEL"]
+      if (model != "" && tried != "" && !index(tried, model)) print "say\t" model " has not tried the rules in AGENTS.md yet: a rule about how to work that you do not need can go (then add your name to \"Tried with\")"
+      for (i = 1; i <= dues; i++) print "say\t" due[i]
+      for (i = 1; i <= names; i++) print name_of[i]
+      for (i = 1; i <= total; i++) {
+        name = pages[i]
+        sub(/.*\//, "", name)
+        if (pages[i] == "AGENTS.md" || name == "now.md") continue
+        for (other = 1; other <= total; other++) if (other != i && index(text[pages[other]], name)) break
+        if (other > total) print "say\t" pages[i] " is named on no page, so nobody will find it"
+      }
+      if (lines > 120) print "say\tAGENTS.md has " lines " lines, and every session reads all of them: keep what every session needs, move the rest to a note"
+    }'
 }
 
-notes() {
-  find "$memory" -type f -name '*.md' | LC_ALL=C sort
-}
-
-changed_sources() {
-  sources "$1" | while IFS= read -r line; do
-    case $line in
-      *' | '*) name=${line%" | "*} mark=${line##*" | "} ;;
-      *) name=$line mark= ;;
-    esac
-    case $name in
-      http://* | https://*)
-        grep -Eiq 'look again:? +[0-9]{4}-[0-9]{2}-[0-9]{2}' "$1" || echo "$1: rests on a web page and has no \"look again\" day"
-        continue
+# Compares the facts with the folder as it is today. $1 = rests: only the notes and what they rest on.
+look() {
+  all=$(facts | grep "^${1:-}")
+  # One call for all files. A file that this call reads differently (line ends, a strange name) is looked at alone below.
+  marks=$(printf '%s\n' "$all" | awk -F'\t' '$1 == "rests" && $4 != "" && !seen[$3]++ { print $3 }' |
+    tr '\n' '\0' | xargs -0 $sum -- 2>/dev/null | sed 's/^\(............\)[0-9a-f]* [ *]/\1 /')
+  printf '%s\n' "$all" | while IFS=$tab read -r kind page source mark; do
+    case $kind in
+      say) printf '%s\n' "$page" ;;
+      names) [ -e "$page" ] || printf '%s\n' "AGENTS.md names \"$page\", which is not there" ;;
+      perhaps) [ -e "$page" ] || [ ! -e "${page%%/*}" ] || printf '%s\n' "AGENTS.md names \"$page\", which is not there" ;;
+      rests)
+        if [ ! -e "$source" ]; then
+          printf '%s\n' "$page: \"$source\" is not there any more"
+          continue
+        fi
+        case $line$marks$line in *"$line$mark $source$line"*) continue ;; esac
+        now=$(mark "$source")
+        if [ -z "$mark" ]; then
+          printf '%s\n' "$page: never compared with \"$source\" (now $now)"
+        elif [ "$mark" != "$now" ]; then
+          printf '%s\n' "$page: \"$source\" has changed since this was written (now $now)"
+        fi
         ;;
     esac
-    if [ ! -e "$name" ]; then
-      echo "$1: \"$name\" is not there any more"
-    elif [ -z "$mark" ]; then
-      echo "$1: never compared with \"$name\" (compare, then seal it)"
-    elif [ "$(fingerprint "$name")" != "$mark" ]; then
-      echo "$1: \"$name\" has changed since this was written"
-    fi
   done
-}
-
-# The same lines, each with the fingerprint of today behind it.
-sealed_sources() {
-  sources "$1" | while IFS= read -r line; do
-    name=${line%" | "*}
-    case $name in
-      http://* | https://*) echo "$name" ;;
-      *) if [ -e "$name" ]; then echo "$name | $(fingerprint "$name")"; else echo "$name"; fi ;;
-    esac
-  done
-}
-
-passed_days() {
-  awk -v today="$(date +%Y-%m-%d)" -v file="$1" '{
-    line = $0
-    while (match(tolower(line), /(until|look again):? +[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/)) {
-      word = substr(line, RSTART, RLENGTH)
-      if (substr(word, length(word) - 9) < today) print file " line " NR ": \"" word "\" has passed"
-      line = substr(line, RSTART + RLENGTH)
-    }
-  }' "$1"
-}
-
-# Files that the start page points at: Markdown links, and names in backticks that look like a path.
-lost_names() {
-  [ -f AGENTS.md ] || return 0
-  {
-    grep -Eo '\]\([^)]+\)' AGENTS.md | sed 's/^](//; s/)$//; s/#.*//'
-    grep -Eo '`[^` ]+`' AGENTS.md | tr -d '`' | grep -E '/|\.[A-Za-z0-9]{1,5}$'
-  } | grep -Ev '[*<>${}]|://|^mailto:|^[~/@-]|^$' | LC_ALL=C sort -u | while IFS= read -r name; do
-    [ -e "$name" ] || echo "AGENTS.md names \"$name\", which is not there"
-  done
-}
-
-unfindable_notes() {
-  notes | while IFS= read -r note; do
-    name=${note##*/}
-    [ "$name" = now.md ] && continue
-    { cat AGENTS.md 2>/dev/null; notes | while IFS= read -r other; do [ "$other" = "$note" ] || cat "$other"; done; } |
-      grep -Fq "$name" || echo "$note is named on no page, so nobody will find it"
-  done
-}
-
-too_long() {
-  [ -f AGENTS.md ] || return 0
-  lines=$(($(wc -l <AGENTS.md)))
-  [ "$lines" -le 120 ] || echo "AGENTS.md has $lines lines, and every session reads all of them: keep what every session needs, move the rest to a note"
-}
-
-time_of() {
-  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"
 }
 
 # Work that is newer than now.md. Two minutes are allowed, because the files of a copy or a clone arrive one by one.
 unsaved() {
-  saved=$(time_of "$memory/now.md")
-  find . \( -name '.?*' -o -name node_modules -o -name vendor -o -name venv -o -name target -o -name dist -o -name build -o -name coverage -o -path "./$memory" \) -prune \
-    -o -type f -newer "$memory/now.md" ! -path ./AGENTS.md ! -path ./CLAUDE.md -print 2>/dev/null | head -n 40 | while IFS= read -r file; do
-    [ $(($(time_of "$file") - saved)) -gt 120 ] && echo "${file#./}"
-  done | head -n 3 | awk '{ all = all (NR > 1 ? ", " : "") $0 } END { if (NR) print all }'
+  saved=$(stat -c %Y "$memory/now.md" 2>/dev/null || stat -f %m "$memory/now.md")
+  minutes=$((($(date +%s) - saved) / 60 - 2))
+  [ "$minutes" -gt 0 ] || return 0
+  late=$(files -mmin "-$minutes" ! -path ./AGENTS.md ! -path ./CLAUDE.md 2>/dev/null | sed 's/^\.\///' | sort)
+  if [ -n "$late" ] && [ -e .git ]; then
+    ignored=$(printf '%s\n' "$late" | git -c core.quotePath=false check-ignore --stdin 2>/dev/null)
+    [ -z "$ignored" ] || late=$(printf '%s\n' "$late" | grep -vxF "$ignored")
+  fi
+  [ -z "$late" ] || printf '%s\n' "$late" | awk 'NR < 4 { all = all (NR > 1 ? ", " : "") $0 } END { print all (NR > 3 ? " and " NR - 3 " more" : "") }'
 }
 
-new_model() {
-  model=$(printf %s "$input" | tr -d '\n' | sed -n 's/.*"model" *: *"\([^"]*\)".*/\1/p' | sed 's/\[.*//')
-  tried=$(grep -i '^tried with:' AGENTS.md 2>/dev/null | head -n 1)
-  [ -n "$model" ] && [ -n "$tried" ] || return 0
-  case $tried in
-    *"$model"*) ;;
-    *) echo "$model has not tried the rules in AGENTS.md yet: a rule about how to work that you do not need can go (then add your name to \"Tried with\")" ;;
-  esac
-}
-
-look() {
-  new_model
-  notes | while IFS= read -r note; do
-    changed_sources "$note"
-    passed_days "$note"
-  done
-  [ -f AGENTS.md ] && passed_days AGENTS.md
-  lost_names
-  unfindable_notes
-  too_long
-}
-
-look_and_unsaved() {
-  late=$(unsaved)
-  [ -z "$late" ] || echo "changed after $memory/now.md was saved: $late"
-  look
-}
-
+# $1: how many things to show
 report() {
-  found=$(look_and_unsaved)
+  found=$(
+    late=$(unsaved)
+    [ -z "$late" ] || printf '%s\n' "changed after $memory/now.md was saved: $late"
+    look
+  )
   if [ -z "$found" ]; then
     echo "Workspace check: nothing needs a look."
     return 0
   fi
   count=$(($(printf '%s\n' "$found" | wc -l)))
   if [ "$count" = 1 ]; then echo "Workspace check: 1 thing needs a look."; else echo "Workspace check: $count things need a look."; fi
-  printf '%s\n' "$found" | head -n 8 | sed 's/^/- /'
-  [ "$count" -le 8 ] || echo "- and $((count - 8)) more ($call check)"
-  echo "Put right what your job touches before you rely on it: read the source, correct the note, then seal it."
+  printf '%s\n' "$found" | head -n "$1" | sed 's/^/- /'
+  [ "$count" -le "$1" ] || echo "- and $((count - $1)) more ($call check)"
+  echo "Put right what your job touches before you rely on it: read the source, correct the note, then put the new mark behind its name."
   return 1
 }
 
 case $command in
   start)
-    report
+    model=$(printf %s "$input" | tr -d '\n' | sed -n 's/.*"model" *: *"\([^"]*\)".*/\1/p' | sed 's/\[.*//')
+    report 8
     echo
     echo "$memory/now.md says:"
-    head -n 60 "$memory/now.md" | cut -c1-500
+    awk -v page="$memory/now.md" '
+      { size += length($0) }
+      NR > 60 || (NR > 1 && size > 8000) { print "(" page " goes on. It should be one page: where the work stands, not what happened.)"; exit }
+      { print }' "$memory/now.md"
     exit 0
     ;;
   check)
-    report
+    model=
+    report 1000
     exit $?
     ;;
-  seal)
-    note=${2:-}
-    case $note in "$PWD"/*) note=${note#"$PWD"/} ;; esac
-    if [ ! -f "$note" ]; then echo "There is no note \"$note\" here." >&2; usage; fi
-    if [ -z "$(sources "$note")" ]; then echo "\"$note\" does not say what it rests on." >&2; usage; fi
-    marks=$(sealed_sources "$note")
-    new=$(MARKS=$marks awk '
-      BEGIN { total = split(ENVIRON["MARKS"], mark, "\n") }
-      { sub(/\r$/, "") }
-      NR > 1 && $0 == "---" { closed = 1 }
-      !closed && /^rests on:/ { on = 1; print; next }
-      !closed && /^[^ \t-]/ { on = 0 }
-      !closed && on && /^[ \t]*- / { match($0, /^[ \t]*- +/); print substr($0, 1, RLENGTH) mark[++n]; next }
-      { print }' "$note"; echo x)
-    printf %s "${new%x}" >"$note"
-    echo "Sealed $note."
-    ;;
-  saved)
-    touch "$memory/now.md"
-    echo "Saved: $memory/now.md stands as it is."
+  marks)
+    shift
+    [ $# -gt 0 ] || usage
+    for name in "$@"; do
+      if [ ! -e "$name" ]; then
+        echo "There is no \"$name\" here. Names go from the folder that holds $memory/." >&2
+        usage
+      fi
+      printf '%s\n' "$name | $(mark "$name")"
+    done
     ;;
   stop)
+    model=
     printf %s "$input" | grep -Eq '"stop_hook_active" *: *true' && exit 0
-    reminded=${TMPDIR:-/tmp}/workspace-check-$(printf %s "$PWD" | short_sum)
+    reminded=${TMPDIR:-/tmp}/workspace-check-$(printf %s "$PWD" | $sum | cut -c1-12)
     [ -z "$(find "$reminded" -mmin -15 2>/dev/null)" ] || exit 0
     late=$(unsaved)
-    behind=$(notes | while IFS= read -r note; do changed_sources "$note"; done | head -n 4)
+    behind=$(look rests | head -n 4)
     [ -n "$late$behind" ] || exit 0
-    touch "$reminded"
+    touch "$reminded" # an empty file among the temporary ones, so that it does not ask again for 15 minutes
     {
       echo "Workspace check, before you finish."
-      [ -z "$late" ] || echo "Not written down yet: $late changed after $memory/now.md was saved. Write there where the work stands (decided, open, next), or run: $call saved"
-      [ -z "$behind" ] || printf '%s\n' "Put these notes right while you still know why, then seal them:" "$behind"
+      [ -z "$late" ] || printf '%s\n' "Not written down yet: $late changed after $memory/now.md was saved. Write there where the work stands now: decided, open, next."
+      [ -z "$behind" ] || printf '%s\n' "Put these notes right while you still know why, each with its new mark:" "$behind"
       echo "Were you corrected, or did something go wrong? Change what made it possible, not only this result. Then finish; no need to tell the person about this check."
-    } | tr '"\\\t' "' " | awk '{ all = all (NR > 1 ? "\\n" : "") $0 } END { printf "{\"decision\":\"block\",\"reason\":\"%s\"}\n", all }'
+    } | tr '"\\\t' "'  " | tr -d '\000-\011\013-\037' | awk '{ all = all (NR > 1 ? "\\n" : "") $0 } END { printf "{\"decision\":\"block\",\"reason\":\"%s\"}\n", all }'
     ;;
   *) usage ;;
 esac
