@@ -340,7 +340,7 @@ test("a year of notes does not make the start of a session slow", () => {
   assert.ok(Date.now() - began < 5_000, `${Date.now() - began} ms`);
 });
 
-/** The hook commands exactly as references/connect.md tells an agent to write them down. */
+/** The hook commands exactly as references/connect.md tells an agent to write them down: Claude Code, Claude Code on Windows, Codex. */
 function hooks() {
   const page = readFileSync(path.join(skill, "references/connect.md"), "utf8");
   const blocks = [...page.matchAll(/^```json\r?\n([\s\S]*?)^```\r?$/gm)].map((block) => JSON.parse(block[1]));
@@ -351,7 +351,7 @@ const answer = (done) => ({ code: done.status, out: done.stdout, err: done.stder
 const asShell = (command, cwd, env = {}) => answer(spawnSync("sh", ["-c", command], { cwd, input: HOOK_INPUT, encoding: "utf8", env: { ...process.env, ...plain, ...env } }));
 
 test("the commands in connect.md work as they stand there, also from a folder below", { skip: windows && "for sh" }, () => {
-  const [claude, codex] = hooks();
+  const [claude, , codex] = hooks();
   const root = place({ "homework/plan.txt": "x" });
   write(root, "essay.txt", "new", 0);
   for (const cwd of [root, path.join(root, "homework")]) {
@@ -365,13 +365,29 @@ test("the commands in connect.md work as they stand there, also from a folder be
 });
 
 test("the command for Codex finds a workspace inside a bigger one, and is quiet where there is none", { skip: windows && "for sh" }, () => {
-  const { start: begin, stop } = hooks()[1];
+  const { start: begin, stop } = hooks()[2];
   const big = mkdtempSync(path.join(tmpdir(), "a bigger place "));
   made.push(big);
   cpSync(place({ "deep/x.txt": "x" }), path.join(big, "school"), { recursive: true, preserveTimestamps: true });
   assert.match(asShell(begin.command, path.join(big, "school/deep")).out, /Next: the outline for Writing/);
   const nowhere = asShell(stop.command, big);
   assert.deepEqual([nowhere.code, nowhere.out], [0, ""]);
+});
+
+test("the Windows commands in connect.md work as they stand there", { skip: process.platform !== "win32" && "for Windows" }, () => {
+  const [, claude, codex] = hooks();
+  const root = place();
+  write(root, "essay.txt", "new", 0);
+  const env = { ...process.env, ...plain };
+  const inClaude = ({ command, args }) =>
+    answer(spawnSync(command, args.map((word) => word.replace("${CLAUDE_PROJECT_DIR}", root)), { cwd: tmpdir(), input: HOOK_INPUT, encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: root } }));
+  const inCodex = ({ commandWindows }) => answer(spawnSync(commandWindows, { shell: true, cwd: root, input: HOOK_INPUT, encoding: "utf8", env }));
+  for (const { code, out, err } of [inClaude(claude.start), inCodex(codex.start)]) {
+    assert.equal(code, 0, err);
+    assert.match(out, /Next: the outline for Writing/);
+  }
+  assert.equal(JSON.parse(inClaude(claude.stop).out).decision, "block");
+  assert.equal(inCodex(codex.stop).out, "", "the second app does not ask again a moment later");
 });
 
 test("it also works from the folder where Claude Code keeps skills, and names itself where it really lies", () => {

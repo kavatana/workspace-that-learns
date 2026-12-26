@@ -21,20 +21,35 @@ Add to a settings file that exists; never write over it. The app will ask the pe
 }
 ```
 
-Claude Code finds skills in `.claude/skills/`. Link the one copy instead of making a second: `ln -s ../../.agents/skills/workspace-that-learns .claude/skills/workspace-that-learns`.
-
-## Codex and the ChatGPT desktop app
-
-`.codex/hooks.json`:
+On Windows without `sh` (it comes with Git for Windows):
 
 ```json
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "timeout": 15, "command": "d=$PWD; while [ -n \"$d\" ]; do f=$d/.agents/skills/workspace-that-learns/scripts/check.sh; if [ -f \"$f\" ]; then exec sh \"$f\" start hook; fi; d=${d%/*}; done" }] }
+      { "hooks": [{ "type": "command", "timeout": 30, "command": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${CLAUDE_PROJECT_DIR}/.agents/skills/workspace-that-learns/scripts/check.ps1", "start", "hook"] }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "timeout": 15, "command": "d=$PWD; while [ -n \"$d\" ]; do f=$d/.agents/skills/workspace-that-learns/scripts/check.sh; if [ -f \"$f\" ]; then exec sh \"$f\" stop hook; fi; d=${d%/*}; done" }] }
+      { "hooks": [{ "type": "command", "timeout": 30, "command": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${CLAUDE_PROJECT_DIR}/.agents/skills/workspace-that-learns/scripts/check.ps1", "stop", "hook"] }] }
+    ]
+  }
+}
+```
+
+Claude Code finds skills in `.claude/skills/`. Link the one copy instead of making a second: `ln -s ../../.agents/skills/workspace-that-learns .claude/skills/workspace-that-learns`. Where links are not allowed, as on many Windows computers, leave it: the start page leads to the skill.
+
+## Codex and the ChatGPT desktop app
+
+`.codex/hooks.json`, for every system:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "timeout": 30, "command": "d=$PWD; while [ -n \"$d\" ]; do f=$d/.agents/skills/workspace-that-learns/scripts/check.sh; if [ -f \"$f\" ]; then exec sh \"$f\" start hook; fi; d=${d%/*}; done", "commandWindows": "powershell -NoProfile -ExecutionPolicy Bypass -File .agents/skills/workspace-that-learns/scripts/check.ps1 start hook" }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "timeout": 30, "command": "d=$PWD; while [ -n \"$d\" ]; do f=$d/.agents/skills/workspace-that-learns/scripts/check.sh; if [ -f \"$f\" ]; then exec sh \"$f\" stop hook; fi; d=${d%/*}; done", "commandWindows": "powershell -NoProfile -ExecutionPolicy Bypass -File .agents/skills/workspace-that-learns/scripts/check.ps1 stop hook" }] }
     ]
   }
 }
@@ -46,8 +61,4 @@ The person has to look at new hooks once and trust them (`/hooks`). `.agents/` a
 
 Look up its hooks in its own documentation of today; names and formats change. You need an event when a session begins, whose output reaches the agent, and one when a turn ends, which can send the agent back once with a reason. `start hook` prints plain text. `stop hook` prints nothing, or `{"decision": "block", "reason": "…"}`. If the app wants another shape, put a small adapter beside the check and note it in `memory/changes.md`.
 
-No hooks at all? The line on the start page is enough for the beginning of a chat. Say so honestly, and be stricter with yourself about saving.
-
-## A computer without `sh`
-
-On Windows, `sh` comes with Git for Windows. Without it, write the same check in PowerShell beside `check.sh`: the list at the top of that file says what it has to do. Then make a source newer than its note, and see that it is reported.
+No hooks at all, or the app does not let you write its settings? The line on the start page is enough for the beginning of a chat. Say so honestly, and be stricter with yourself about saving.

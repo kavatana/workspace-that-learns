@@ -24,13 +24,13 @@ A wish that will matter again goes into the workspace as a wish with its reason.
 
 ## Every note knows what it rests on
 
-An old note is worse than no note, because you will believe it. So each note names its sources, and `scripts/check.sh` reports it when one of them changes:
+An old note is worse than no note, because you will believe it. So each note names its sources, and a small program, the check, reports it when one of them changes:
 
 ```markdown
 ---
 rests on:
-  - timetable.txt
-  - messages/class group.txt
+  - timetable.txt | 3f9c0a1b22de
+  - messages/class group.txt | 90be1f0c55a1
 ---
 # Classes
 Writing is in room D01 until the end of term (look again 2027-03-31).
@@ -38,8 +38,9 @@ Writing is in room D01 until the end of term (look again 2027-03-31).
 
 - One fact has one home. Everything else points to it.
 - Something with an end carries it: `until 2026-10-20`. Something from the outside world (a price, a rule, a web page) carries the day to look again: `look again 2027-01-15`. The check reads both.
-- When a source changes, correct the note itself. Do not add a second note that disagrees with the first.
-- Compare the note with its sources, then run `sh scripts/check.sh seal <note>`. Sealing without reading makes the check lie.
+- A folder can be a source as well, and `.` is this whole place. Then a paper that comes or goes is noticed.
+- The mark behind a name is a fingerprint of the file you compared. `check.sh marks <file> <file>` prints the lines for a new note.
+- When a source changes, the report shows its new mark. Read the source, correct the note itself, then put the new mark. A mark put without reading makes the check lie.
 
 ## Save when it is decided, not at the end
 
@@ -77,7 +78,7 @@ For each line on the start page, ask: would the next agent get something wrong w
 
 ## The check, and other agents
 
-`sh scripts/check.sh start` says what needs a look and where the work stands. Connected to the app, it runs by itself when a chat begins, and reminds you once before you finish if work was not written down. It only notices. What to do about it is yours to decide, and what your job touches comes first.
+From the top of the folder, `sh .agents/skills/workspace-that-learns/scripts/check.sh start` says what needs a look and where the work stands. (Windows without `sh`: `powershell -NoProfile -ExecutionPolicy Bypass -File .agents/skills/workspace-that-learns/scripts/check.ps1 start`.) Connected to the app, it runs by itself when a chat begins, and reminds you once before you finish if work was not written down. It only reads and notices. What to do about it is yours to decide, and what your job touches comes first.
 
 If no line that begins with "Workspace check" reached you at the start, your app is not connected here: run it yourself, then read [references/connect.md](references/connect.md).
 

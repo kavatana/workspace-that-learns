@@ -14,11 +14,11 @@ Old instruction pages are claims, not truth. Try each one: does the command run,
 | --- | --- |
 | `AGENTS.md` | The start page, made from [assets/start-page.md](../assets/start-page.md). Every session reads all of it, so it holds only what every session needs. |
 | `memory/now.md` | Where the work stands: decided, open, next. One page. |
-| `memory/<subject>.md` | What is known, one page for each subject that needs one, each with `rests on:`. |
+| `memory/<subject>.md` | What is known, one page for each subject that needs one, each with `rests on:` and the marks of its sources. |
 | `memory/changes.md` | One line for each change to the workspace, and the day to look over the whole place: `look again` about a month from today. |
 | `memory/tools.md` | Only if the work here needs tools. |
 
-`AGENTS.md` is the one start page. Most agents read it by themselves. Claude Code does too, as long as the folder has no `CLAUDE.md`; if one has to stay, its only line is `@AGENTS.md`.
+`AGENTS.md` is the one start page, and most agents read it by themselves. Beside it goes a `CLAUDE.md` whose only line is `@AGENTS.md`, so that every version of Claude Code reads the same page.
 
 `memory/` is an ordinary folder that the person can open and read. Do not put living notes into `.agents/` or `.claude/`: some apps lock those folders, and then nothing there can be kept up to date. If the place already has a home for notes, use that one and set `MEMORY` for the check.
 
@@ -26,7 +26,7 @@ A small folder needs small notes. Three subjects with ten facts are three short 
 
 ## Make sure that it works
 
-1. Seal the notes, then run `sh .agents/skills/workspace-that-learns/scripts/check.sh start`. Put right what it names.
+1. Before you write the notes, `sh .agents/skills/workspace-that-learns/scripts/check.sh marks *.txt` (or the files you read) prints their lines for `rests on:`. Afterwards run it with `start`, and put right what it names. On Windows without `sh`, use `check.ps1` as [connect.md](connect.md) shows, also on the start page.
 2. Connect the check to the app you are running in: [connect.md](connect.md).
 3. Read only the start page and what it points to, as a stranger would. What is next? Where is the newest version of each thing? What must never happen here? If a stranger could not tell, the page lacks something.
 

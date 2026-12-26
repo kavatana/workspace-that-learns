@@ -1,248 +1,297 @@
 # check.sh once more, for a Windows computer without `sh`. What it does, and why, stands at the top of that file.
-# Both leave the same marks behind the sources, so a workspace can move between computers.
+# Both give the same marks, so a workspace can move between computers.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File check.ps1 start
-#   ... check.ps1 check          ... check.ps1 seal <note>          ... check.ps1 saved          ... check.ps1 stop hook
+#   powershell -NoProfile -ExecutionPolicy Bypass -File check.ps1 check
+#   powershell -NoProfile -ExecutionPolicy Bypass -File check.ps1 marks <name> <name> ...
+#   powershell -NoProfile -ExecutionPolicy Bypass -File check.ps1 stop hook
 
-param([string]$Command = "", [string]$Argument = "")
+param([string]$Command = "", [Parameter(ValueFromRemainingArguments = $true)][string[]]$Names = @())
 
 $ErrorActionPreference = "Stop"
-$utf8 = New-Object System.Text.UTF8Encoding $false
-try { [Console]::OutputEncoding = $utf8 } catch { } # an app may start this without a console
-$ordinal = [System.StringComparer]::Ordinal
-$memory = if ($env:MEMORY) { $env:MEMORY } else { "memory" }
+$utf8 = New-Object Text.UTF8Encoding $false
+$latin = [Text.Encoding]::GetEncoding(28591) # one letter for each byte, and back again
+$exact = [Globalization.CultureInfo]::InvariantCulture
+$slash = [IO.Path]::DirectorySeparatorChar
+$memory = if ($env:MEMORY) { $env:MEMORY.Replace("\", "/") } else { "memory" }
+$model = ""
 $said = ""
-if ($Argument -ceq "hook" -and [Console]::IsInputRedirected) { $said = [Console]::In.ReadToEnd() }
+if ($Names.Count -and $Names[0] -ceq "hook" -and [Console]::IsInputRedirected) {
+  $said = (New-Object IO.StreamReader ([Console]::OpenStandardInput()), $utf8).ReadToEnd()
+}
 
-# The place is the nearest folder, from here upwards, that holds the notes.
-$here = if ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).ProviderPath }
-$root = $here
-while ($root -and -not [IO.File]::Exists([IO.Path]::Combine($root, $memory, "now.md"))) { $root = Split-Path -Parent $root }
-if (-not $root) {
-  if ($Command -ceq "stop") { exit 0 }
-  "Workspace check: $here has no $memory/now.md yet. First day here: read references/first-day.md of the skill workspace-that-learns."
-  if ($Command -ceq "start") { exit 0 }
-  exit 2
+# What it says goes out in one piece and as UTF-8, whatever the console is set to.
+$script:words = New-Object Text.StringBuilder
+function Say([string]$text) { [void]$script:words.Append($text).Append("`n") }
+function Finish([int]$code) {
+  $bytes = $utf8.GetBytes($script:words.ToString())
+  $out = [Console]::OpenStandardOutput()
+  $out.Write($bytes, 0, $bytes.Length)
+  $out.Flush()
+  exit $code
 }
 
 function Full([string]$name) { [IO.Path]::Combine($root, $name) }
-function Text([string]$name) { [IO.File]::ReadAllText((Full $name), $utf8) }
-function Lines([string]$name) { , ((Text $name) -split "\r?\n") }
 function There([string]$name) { try { [IO.File]::Exists((Full $name)) -or [IO.Directory]::Exists((Full $name)) } catch { $false } }
 
-$program = $MyInvocation.MyCommand.Path
-if ($program.StartsWith($root + [IO.Path]::DirectorySeparatorChar)) { $program = $program.Substring($root.Length + 1) }
-$call = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$program`""
+# Another program, such as Word, may have the file open. That is no reason not to read it.
+function Reader([string]$name) { New-Object IO.FileStream (Full $name), ([IO.FileMode]::Open), ([IO.FileAccess]::Read), ([IO.FileShare]"ReadWrite, Delete") }
 
-function Usage {
-  [Console]::Error.WriteLine("$call start | check | seal <note> | saved | stop hook")
-  exit 2
+function PageOf([string]$name) {
+  $reader = New-Object IO.StreamReader (Reader $name), $utf8
+  try { $text = $reader.ReadToEnd().Replace("`r`n", "`n") } finally { $reader.Dispose() }
+  if ($text.EndsWith("`n")) { $text } else { "$text`n" }
 }
 
-# Everything below a folder, each with its path from there. Hidden names and links to other folders are left out.
-function Below([string]$folder, [string[]]$skip = @(), [string]$before = "") {
-  foreach ($item in (New-Object IO.DirectoryInfo $folder).GetFileSystemInfos()) {
-    if ($item.Name.StartsWith(".") -or $skip -ccontains $item.Name -or $skip -ccontains "$before$($item.Name)/") { continue }
-    if ($item -isnot [IO.DirectoryInfo]) { New-Object PSObject -Property @{ Name = "$before$($item.Name)"; Time = $item.LastWriteTimeUtc } }
-    elseif (@("SymbolicLink", "Junction") -notcontains $item.LinkType) { Below $item.FullName $skip "$before$($item.Name)/" }
+# The files below a folder, each as ./name, with its time. Left out: hidden names, links, what programs made or
+# downloaded, and the notes themselves.
+function FilesIn([string]$folder, [string]$before = "./") {
+  try { $items = (New-Object IO.DirectoryInfo $folder).GetFileSystemInfos() } catch { return }
+  foreach ($item in $items) {
+    $name = $before + $item.Name
+    if ($item.Name.StartsWith(".") -or @("node_modules", "venv", "target") -ccontains $item.Name -or $name -ceq "./$memory") { continue }
+    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and @("SymbolicLink", "Junction") -contains $item.LinkType) { continue }
+    if ($item -is [IO.DirectoryInfo]) { FilesIn $item.FullName "$name/" } else { New-Object PSObject -Property @{ Name = $name; Time = $item.LastWriteTimeUtc } }
   }
-}
-
-function ShortSum([byte[]]$bytes) {
-  $sha = [Security.Cryptography.SHA256]::Create()
-  ([BitConverter]::ToString($sha.ComputeHash($bytes)) -replace "-", "").ToLowerInvariant().Substring(0, 12)
 }
 
 function Sorted($names) {
-  $list = New-Object "System.Collections.Generic.List[string]"
+  $list = New-Object "Collections.Generic.List[string]"
   foreach ($name in $names) { $list.Add($name) }
-  $list.Sort($ordinal)
-  , $list
+  $list.Sort([StringComparer]::Ordinal)
+  , $list.ToArray()
 }
 
-# A file counts by its words (not by its line ends), a folder by the names of the files in it.
-function Fingerprint([string]$name) {
+# The first 12 signs of the SHA-256. A file counts without its carriage returns, a folder by the names of its files.
+function Mark([string]$name) {
+  $sha = [Security.Cryptography.SHA256]::Create()
   $file = Full $name
   if ([IO.Directory]::Exists($file)) {
-    $names = Sorted @(Below $file | ForEach-Object { "./$($_.Name)" })
-    return ShortSum $utf8.GetBytes((@($names | ForEach-Object { "$_`n" }) -join ""))
+    $list = Sorted @(FilesIn $file | ForEach-Object { $_.Name })
+    $bytes = $utf8.GetBytes((@($list | ForEach-Object { "$_`n" }) -join ""))
+    $sum = $sha.ComputeHash($bytes)
   }
-  $kept = New-Object IO.MemoryStream
-  foreach ($byte in [IO.File]::ReadAllBytes($file)) { if ($byte -ne 13) { $kept.WriteByte($byte) } }
-  ShortSum $kept.ToArray()
-}
-
-# The lines under "rests on:" in the front matter of a note.
-function Sources([string]$note) {
-  $lines = Lines $note
-  if ($lines[0] -cne "---") { return }
-  $on = $false
-  for ($n = 1; $n -lt $lines.Count; $n++) {
-    if ($lines[$n] -ceq "---") { return }
-    if ($lines[$n] -cmatch "^rests on:") { $on = $true; continue }
-    if ($lines[$n] -match "^[^ \t-]") { $on = $false }
-    if ($on -and $lines[$n] -match "^[ \t]*- +") { $lines[$n].Substring($Matches[0].Length) }
+  else {
+    $reader = Reader $name
+    try {
+      $part = New-Object byte[] 1048576
+      while (($size = $reader.Read($part, 0, $part.Length)) -gt 0) {
+        $bytes = $latin.GetBytes($latin.GetString($part, 0, $size).Replace("`r", ""))
+        [void]$sha.TransformBlock($bytes, 0, $bytes.Length, $null, 0)
+      }
+      [void]$sha.TransformFinalBlock((New-Object byte[] 0), 0, 0)
+      $sum = $sha.Hash
+    }
+    finally { $reader.Dispose() }
   }
+  [BitConverter]::ToString($sum).Replace("-", "").ToLowerInvariant().Substring(0, 12)
 }
 
 function Notes {
-  $names = foreach ($file in [IO.Directory]::GetFiles((Full $memory), "*.md", "AllDirectories")) { $file.Substring($root.Length + 1).Replace("\", "/") }
+  $names = foreach ($file in [IO.Directory]::GetFiles((Full $memory), "*.md", "AllDirectories")) { $file.Substring($root.Length).TrimStart("\", "/").Replace("\", "/") }
   Sorted @($names)
 }
 
-function ChangedSources([string]$note) {
-  foreach ($line in (Sources $note)) {
-    $cut = $line.LastIndexOf(" | ")
-    $name = if ($cut -ge 0) { $line.Substring(0, $cut) } else { $line }
-    $mark = if ($cut -ge 0) { $line.Substring($cut + 3) } else { "" }
-    if ($name -cmatch "^https?://") {
-      if ((Text $note) -notmatch "look again:? +\d{4}-\d{2}-\d{2}") { "${note}: rests on a web page and has no `"look again`" day" }
+# What stands under "rests on:" between the first two lines "---" of a note.
+function SourcesOf([string]$text) {
+  $lines = $text.Split("`n")
+  if ($lines[0] -cne "---") { return }
+  $on = $false
+  foreach ($line in ($lines | Select-Object -Skip 1)) {
+    if ($line -ceq "---") { return }
+    if ($line -cmatch "^rests on:[ \t]*") { $on = $true }
+    elseif (-not ($on -and $line -match "^[ \t]*- +")) {
+      if ($line -match "^[^ \t]") { $on = $false }
+      continue
     }
-    elseif (-not (There $name)) { "${note}: `"$name`" is not there any more" }
-    elseif (-not $mark) { "${note}: never compared with `"$name`" (compare, then seal it)" }
-    elseif ((Fingerprint $name) -cne $mark) { "${note}: `"$name`" has changed since this was written" }
+    $source = $line.Substring($Matches[0].Length).TrimEnd()
+    $mark = ""
+    if ($source -match " +\| *([0-9A-Za-z-]*)$") {
+      $mark = $Matches[1]
+      $source = $source.Substring(0, $source.Length - $Matches[0].Length)
+    }
+    if ($source -match '^"(.*)"$' -or $source -match "^'(.*)'$") { $source = $Matches[1] }
+    if ($source) { New-Object PSObject -Property @{ Name = $source; Mark = $mark } }
   }
 }
 
-function PassedDays([string]$file) {
-  $today = (Get-Date).ToString("yyyy-MM-dd", [Globalization.CultureInfo]::InvariantCulture)
-  $n = 0
-  foreach ($line in (Lines $file)) {
-    $n++
-    foreach ($found in [regex]::Matches($line, "(until|look again):? +(\d{4}-\d{2}-\d{2})", "IgnoreCase")) {
-      if ([string]::CompareOrdinal($found.Groups[2].Value, $today) -lt 0) { "$file line ${n}: `"$($found.Value)`" has passed" }
+$dayPattern = "(until|look again)( on)?:?[ *_]+(\d{4}-\d{2}-\d{2})"
+
+function ChangedSources($pages) {
+  foreach ($note in $pages.Keys) {
+    foreach ($source in (SourcesOf $pages[$note])) {
+      $name = $source.Name
+      if ($name -cmatch "^https?://") {
+        if ($pages[$note] -notmatch "look again( on)?:?[ *_]+\d{4}-\d{2}-\d{2}") { "${note}: `"$name`" is a web page, so this note needs a `"look again`" day" }
+      }
+      elseif (-not (There $name)) { "${note}: `"$name`" is not there any more" }
+      else {
+        $now = Mark $name
+        if (-not $source.Mark) { "${note}: never compared with `"$name`" (now $now)" }
+        elseif ($source.Mark -cne $now) { "${note}: `"$name`" has changed since this was written (now $now)" }
+      }
     }
   }
 }
 
-# Files that the start page points at: Markdown links, and names in backticks that look like a path.
-function LostNames {
-  if (-not (There "AGENTS.md")) { return }
-  $page = Text "AGENTS.md"
-  $names = @([regex]::Matches($page, "\]\(([^)\r\n]+)\)") | ForEach-Object { $_.Groups[1].Value -replace "#.*", "" })
-  $names += @([regex]::Matches($page, '`([^` \r\n]+)`') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -match "/|\.[A-Za-z0-9]{1,5}$" })
-  foreach ($name in (Sorted @($names | Select-Object -Unique))) {
-    if (-not $name -or $name -match '[*<>${}]|://|^mailto:|^[~/@-]') { continue }
+function PassedDays($pages) {
+  $today = [DateTime]::Now.ToString("yyyy-MM-dd", $exact)
+  foreach ($page in $pages.Keys) {
+    foreach ($found in [regex]::Matches($pages[$page], $dayPattern, "IgnoreCase, CultureInvariant")) {
+      $order = [string]::CompareOrdinal($found.Groups[3].Value, $today)
+      $line = $pages[$page].Substring(0, $found.Index).Split("`n").Count
+      if ($found.Value -match "^l") { if ($order -le 0) { "$page line ${line}: `"$($found.Value)`" has come" } }
+      elseif ($order -lt 0 -and $page -cnotmatch "/changes\.md$") { "$page line ${line}: `"$($found.Value)`" has passed" }
+    }
+  }
+}
+
+$fileEnd = "\.(md|txt|pdf|docx?|xlsx?|pptx?|csv|json|ya?ml|toml|html?|s?css|[cm]?[jt]sx?|vue|py|rb|go|rs|java|kt|swift|php|cs|sql|sh|ps1|png|jpe?g|svg)$"
+
+# Files that the start page points at: Markdown links, and names in backticks that look like a file or a folder.
+function LostNames([string]$page) {
+  $names = @([regex]::Matches($page, "\]\(([^)\n]+)\)") | ForEach-Object { ($_.Groups[1].Value -replace "#.*", "").Replace("%20", " ") })
+  foreach ($found in [regex]::Matches($page, '`([^` \n]+)`')) {
+    $name = $found.Groups[1].Value
+    if ($name -cmatch "^[A-Z][A-Za-z0-9]*\.js$") { continue } # Node.js, Next.js
+    if ($name.EndsWith("/") -or $name -match $fileEnd) { $names += $name }
+    elseif ($name.Contains("/") -and (There $name.Split("/")[0])) { $names += $name }
+  }
+  foreach ($name in ($names | Select-Object -Unique)) {
+    if (-not $name -or $name -cmatch '[*<>${}|]|://|^mailto:|^[~/@-]') { continue }
     if (-not (There $name)) { "AGENTS.md names `"$name`", which is not there" }
   }
 }
 
-function UnfindableNotes {
-  $notes = Notes
-  foreach ($note in $notes) {
+function UnfindableNotes($pages) {
+  foreach ($note in $pages.Keys) {
     $name = $note.Substring($note.LastIndexOf("/") + 1)
-    if ($name -ceq "now.md") { continue }
-    $pages = @($notes | Where-Object { $_ -cne $note })
-    if (There "AGENTS.md") { $pages += "AGENTS.md" }
-    if (-not ($pages | Where-Object { (Text $_).Contains($name) })) { "$note is named on no page, so nobody will find it" }
+    if ($note -ceq "AGENTS.md" -or $name -ceq "now.md") { continue }
+    $found = $false
+    foreach ($page in $pages.Keys) { if ($page -cne $note -and $pages[$page].Contains($name)) { $found = $true; break } }
+    if (-not $found) { "$note is named on no page, so nobody will find it" }
   }
 }
 
-function TooLong {
-  if (-not (There "AGENTS.md")) { return }
-  $count = [regex]::Matches((Text "AGENTS.md"), "\n").Count
-  if ($count -gt 120) { "AGENTS.md has $count lines, and every session reads all of them: keep what every session needs, move the rest to a note" }
+function ReadPages {
+  $pages = New-Object Collections.Specialized.OrderedDictionary ([StringComparer]::Ordinal)
+  if (There "AGENTS.md") { $pages["AGENTS.md"] = PageOf "AGENTS.md" }
+  foreach ($note in (Notes)) { $pages[$note] = PageOf $note }
+  , $pages
 }
 
 # Work that is newer than now.md. Two minutes are allowed, because the files of a copy or a clone arrive one by one.
 function Unsaved {
   $limit = [IO.File]::GetLastWriteTimeUtc((Full "$memory/now.md")).AddMinutes(2)
-  $skip = "node_modules", "vendor", "venv", "target", "dist", "build", "coverage", "$memory/"
-  $late = @(Below $root $skip | Where-Object { $_.Time -gt $limit -and @("AGENTS.md", "CLAUDE.md") -cnotcontains $_.Name } | Select-Object -First 3 | ForEach-Object { $_.Name })
-  $late -join ", "
-}
-
-function NewModel {
-  $named = @([regex]::Matches($said, '"model" *: *"([^"]*)"'))
-  if (-not $named.Count -or -not (There "AGENTS.md")) { return }
-  $model = $named[-1].Groups[1].Value -replace "\[.*", ""
-  $tried = @((Lines "AGENTS.md") | Where-Object { $_ -match "^tried with:" })
-  if ($model -and $tried.Count -and -not $tried[0].Contains($model)) {
-    "$model has not tried the rules in AGENTS.md yet: a rule about how to work that you do not need can go (then add your name to `"Tried with`")"
+  $late = @(FilesIn $root | Where-Object { $_.Time -gt $limit -and @("./AGENTS.md", "./CLAUDE.md") -cnotcontains $_.Name } | ForEach-Object { $_.Name.Substring(2) })
+  if ($late.Count -and (There ".git")) {
+    try {
+      $OutputEncoding = $utf8
+      [Console]::OutputEncoding = $utf8
+      Push-Location -LiteralPath $root
+      $ignored = @($late | git -c core.quotePath=false check-ignore --stdin)
+      $late = @($late | Where-Object { $ignored -cnotcontains $_ })
+    }
+    catch { } # no Git here: then nothing is left out
+    finally { Pop-Location }
   }
+  $late = Sorted $late
+  if (-not $late.Count) { return "" }
+  $more = if ($late.Count -gt 3) { " and $($late.Count - 3) more" } else { "" }
+  (@($late | Select-Object -First 3) -join ", ") + $more
 }
 
 function Look {
   $late = Unsaved
   if ($late) { "changed after $memory/now.md was saved: $late" }
-  NewModel
-  foreach ($note in (Notes)) { ChangedSources $note; PassedDays $note }
-  if (There "AGENTS.md") { PassedDays "AGENTS.md" }
-  LostNames
-  UnfindableNotes
-  TooLong
+  $pages = ReadPages
+  $start = if ($pages.Contains("AGENTS.md")) { $pages["AGENTS.md"] } else { "" }
+  ChangedSources $pages
+  $tried = [regex]::Match($start, "^tried with:.*$", "IgnoreCase, Multiline").Value
+  if ($model -and $tried -and -not $tried.Contains($model)) {
+    "$model has not tried the rules in AGENTS.md yet: a rule about how to work that you do not need can go (then add your name to `"Tried with`")"
+  }
+  PassedDays $pages
+  LostNames $start
+  UnfindableNotes $pages
+  $count = $start.Split("`n").Count - 1
+  if ($count -gt 120) { "AGENTS.md has $count lines, and every session reads all of them: keep what every session needs, move the rest to a note" }
 }
 
-function Report {
+function Report([int]$show) {
   $found = @(Look)
-  if (-not $found.Count) { "Workspace check: nothing needs a look."; return }
-  if ($found.Count -eq 1) { "Workspace check: 1 thing needs a look." } else { "Workspace check: $($found.Count) things need a look." }
-  $found | Select-Object -First 8 | ForEach-Object { "- $_" }
-  if ($found.Count -gt 8) { "- and $($found.Count - 8) more ($call check)" }
-  "Put right what your job touches before you rely on it: read the source, correct the note, then seal it."
+  $script:clean = -not $found.Count
+  if ($script:clean) { Say "Workspace check: nothing needs a look."; return }
+  if ($found.Count -eq 1) { Say "Workspace check: 1 thing needs a look." } else { Say "Workspace check: $($found.Count) things need a look." }
+  foreach ($line in ($found | Select-Object -First $show)) { Say "- $line" }
+  if ($found.Count -gt $show) { Say "- and $($found.Count - $show) more ($call check)" }
+  Say "Put right what your job touches before you rely on it: read the source, correct the note, then put the new mark behind its name."
 }
+
+function Usage([string]$why = "") {
+  if ($why) { [Console]::Error.WriteLine($why) }
+  [Console]::Error.WriteLine("$call start | check | marks <name>... | stop hook")
+  Finish 2
+}
+
+# The place is the nearest folder, from here upwards, that holds the notes.
+$here = if ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).ProviderPath }
+$root = $here
+while ($root -and -not [IO.File]::Exists([IO.Path]::Combine($root, $memory, "now.md"))) { $root = [IO.Path]::GetDirectoryName($root) }
+if (-not $root) {
+  if ($Command -ceq "stop") { exit 0 }
+  Say "Workspace check: $here has no $memory/now.md yet. First day here: read references/first-day.md of the skill workspace-that-learns."
+  if ($Command -ceq "start") { Finish 0 } else { Finish 2 }
+}
+$program = $PSCommandPath
+$inside = $root.TrimEnd("\", "/") + $slash
+if ($program.StartsWith($inside, [StringComparison]::OrdinalIgnoreCase)) { $program = $program.Substring($inside.Length) }
+$call = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$program`""
 
 switch -CaseSensitive ($Command) {
   "start" {
-    Report
-    ""
-    "$memory/now.md says:"
-    Lines "$memory/now.md" | ForEach-Object { $_ } | Select-Object -First 60 | ForEach-Object { if ($_.Length -gt 500) { $_.Substring(0, 500) } else { $_ } }
-    exit 0
+    $named = [regex]::Matches($said, '"model" *: *"([^"]*)"')
+    if ($named.Count) { $model = $named[$named.Count - 1].Groups[1].Value -replace "\[.*", "" }
+    try { Report 8 } catch { Say "Workspace check: it stopped with an error, so look at the notes yourself ($($_.Exception.Message))" }
+    Say ""
+    Say "$memory/now.md says:"
+    $n = 0
+    $size = 0
+    foreach ($line in (PageOf "$memory/now.md").TrimEnd("`n").Split("`n")) {
+      $n++
+      $size += $utf8.GetByteCount($line)
+      if ($n -gt 60 -or ($n -gt 1 -and $size -gt 8000)) { Say "($memory/now.md goes on. It should be one page: where the work stands, not what happened.)"; break }
+      Say $line
+    }
+    Finish 0
   }
   "check" {
-    $report = @(Report)
-    $report
-    if ($report.Count -gt 1) { exit 1 }
-    exit 0
+    Report 1000
+    if ($script:clean) { Finish 0 } else { Finish 1 }
   }
-  "seal" {
-    $note = $Argument
-    if ($note.StartsWith($root + [IO.Path]::DirectorySeparatorChar)) { $note = $note.Substring($root.Length + 1) }
-    if ([IO.Path]::DirectorySeparatorChar -eq "\") { $note = $note.Replace("\", "/") }
-    if (-not $note -or -not [IO.File]::Exists((Full $note))) { [Console]::Error.WriteLine("There is no note `"$note`" here."); Usage }
-    if (-not @(Sources $note).Count) { [Console]::Error.WriteLine("`"$note`" does not say what it rests on."); Usage }
-    $on = $false
-    $closed = $false
-    $n = 0
-    $new = foreach ($line in (Lines $note)) {
-      $n++
-      if ($n -gt 1 -and $line -ceq "---") { $closed = $true }
-      if (-not $closed -and $line -cmatch "^rests on:") { $on = $true; $line; continue }
-      if (-not $closed -and $line -match "^[^ \t-]") { $on = $false }
-      if (-not $closed -and $on -and $line -match "^[ \t]*- +") {
-        $start = $Matches[0]
-        $name = $line.Substring($start.Length)
-        if ($name.LastIndexOf(" | ") -ge 0) { $name = $name.Substring(0, $name.LastIndexOf(" | ")) }
-        if ($name -cnotmatch "^https?://" -and (There $name)) { "$start$name | $(Fingerprint $name)" } else { "$start$name" }
-        continue
-      }
-      $line
+  "marks" {
+    if (-not $Names.Count) { Usage }
+    foreach ($name in $Names) {
+      if (-not (There $name)) { Usage "There is no `"$name`" here. Names go from the folder that holds $memory/." }
+      Say "$name | $(Mark $name)"
     }
-    $words = (@($new) -join "`n").TrimEnd("`n") + "`n"
-    [IO.File]::WriteAllText((Full $note), $words, $utf8)
-    "Sealed $note."
-    exit 0
-  }
-  "saved" {
-    [IO.File]::SetLastWriteTimeUtc((Full "$memory/now.md"), [DateTime]::UtcNow)
-    "Saved: $memory/now.md stands as it is."
-    exit 0
+    Finish 0
   }
   "stop" {
     if ($said -match '"stop_hook_active" *: *true') { exit 0 }
-    $reminded = [IO.Path]::Combine([IO.Path]::GetTempPath(), "workspace-check-$(ShortSum $utf8.GetBytes($root))")
+    $sum = [Security.Cryptography.SHA256]::Create().ComputeHash($utf8.GetBytes($root))
+    $reminded = [IO.Path]::Combine([IO.Path]::GetTempPath(), "workspace-check-" + [BitConverter]::ToString($sum, 0, 6).Replace("-", "").ToLowerInvariant())
     if ([IO.File]::Exists($reminded) -and [IO.File]::GetLastWriteTimeUtc($reminded) -gt [DateTime]::UtcNow.AddMinutes(-15)) { exit 0 }
     $late = Unsaved
-    $behind = @(foreach ($note in (Notes)) { ChangedSources $note } ) | Select-Object -First 4
-    if (-not $late -and -not $behind) { exit 0 }
-    [IO.File]::WriteAllText($reminded, "")
-    $words = @("Workspace check, before you finish.")
-    if ($late) { $words += "Not written down yet: $late changed after $memory/now.md was saved. Write there where the work stands (decided, open, next), or run: $call saved" }
-    if ($behind) { $words += "Put these notes right while you still know why, then seal them:"; $words += $behind }
-    $words += "Were you corrected, or did something go wrong? Change what made it possible, not only this result. Then finish; no need to tell the person about this check."
-    New-Object PSObject -Property @{ decision = "block"; reason = ($words -join "`n") } | ConvertTo-Json -Compress
-    exit 0
+    $behind = @(ChangedSources (ReadPages) | Select-Object -First 4)
+    if (-not $late -and -not $behind.Count) { exit 0 }
+    [IO.File]::WriteAllText($reminded, "") # an empty file among the temporary ones, so that it does not ask again for 15 minutes
+    $reason = @("Workspace check, before you finish.")
+    if ($late) { $reason += "Not written down yet: $late changed after $memory/now.md was saved. Write there where the work stands now: decided, open, next." }
+    if ($behind.Count) { $reason += "Put these notes right while you still know why, each with its new mark:"; $reason += $behind }
+    $reason += "Were you corrected, or did something go wrong? Change what made it possible, not only this result. Then finish; no need to tell the person about this check."
+    Say (ConvertTo-Json -Compress ([ordered]@{ decision = "block"; reason = ($reason -join "`n") }))
+    Finish 0
   }
   default { Usage }
 }

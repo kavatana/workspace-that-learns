@@ -36,7 +36,7 @@ A small program looks at the notes when a chat begins. It reads and compares. It
 
 ```text
 Workspace check: 2 things need a look.
-- memory/classes.md: "class messages.txt" has changed since this was written
+- memory/classes.md: "class messages.txt" has changed since this was written (now 7ae33bf50d14)
 - memory/bills.md line 2: "until 2026-10-20" has passed
 ```
 
@@ -45,7 +45,7 @@ The agent reads the source, corrects the note, and goes on with what you asked f
 ## What it does not do
 
 - It does not move, change or delete your own files.
-- It sends nothing anywhere. The program is one [page of shell script](skills/workspace-that-learns/scripts/check.sh) that reads text files.
+- It sends nothing anywhere, and it changes no file. It is a short [shell script](skills/workspace-that-learns/scripts/check.sh) that you can read, with a [twin for Windows](skills/workspace-that-learns/scripts/check.ps1).
 - It does not copy passwords or PINs into notes.
 - It does not switch itself on. Your app asks you once whether the check may run by itself.
 
@@ -66,9 +66,7 @@ or `gh skill install kavatana/workspace-that-learns`. Then ask your agent to use
 
 ## Tests
 
-`node --test` runs the program against made-up folders: changed sources, passed days, lost files, unsaved work, and notes that try to run a command. GitHub runs the same tests on Linux, macOS and Windows for every change.
-
-On Windows the program needs `sh`, which comes with [Git for Windows](https://gitforwindows.org).
+`node --test` runs the check against made-up folders: changed sources, passed days, lost files, unsaved work, a year of notes, and notes that try to run a command. GitHub runs the same tests on Linux, macOS and Windows for every change.
 
 ## Who made it
 
