@@ -1,0 +1,42 @@
+# The first day in a folder
+
+The person sent one line and wants to stop explaining. At the end of this day, any agent that opens the folder knows what they want, where things are, and what to do next, and something notices when that stops being true.
+
+## Look first
+
+Read what is there before you write anything: the newest files, the ones that contradict each other, and every instruction page that already exists (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and the like). Nobody may be there to answer questions, so find out what the files can tell you, and mark a guess as a guess.
+
+Old instruction pages are claims, not truth. Try each one: does the command run, does the file exist, does the code really do that? Keep what the person wants and what protects them. Correct what is wrong. Drop what a strong model does anyway ("write clean code", "think step by step").
+
+## Leave these behind
+
+| | |
+| --- | --- |
+| `AGENTS.md` | The start page, made from [assets/start-page.md](../assets/start-page.md). Every session reads all of it, so it holds only what every session needs. |
+| `memory/now.md` | Where the work stands: decided, open, next. One page. |
+| `memory/<subject>.md` | What is known, one page for each subject that needs one, each with `rests on:`. |
+| `memory/changes.md` | One line for each change to the workspace, and the day to look over the whole place: `look again` about a month from today. |
+| `memory/tools.md` | Only if the work here needs tools. |
+
+`AGENTS.md` is the one start page. Most agents read it by themselves. Claude Code does too, as long as the folder has no `CLAUDE.md`; if one has to stay, its only line is `@AGENTS.md`.
+
+`memory/` is an ordinary folder that the person can open and read. Do not put living notes into `.agents/` or `.claude/`: some apps lock those folders, and then nothing there can be kept up to date. If the place already has a home for notes, use that one and set `MEMORY` for the check.
+
+A small folder needs small notes. Three subjects with ten facts are three short pages, not a system.
+
+## Make sure that it works
+
+1. Seal the notes, then run `sh .agents/skills/workspace-that-learns/scripts/check.sh start`. Put right what it names.
+2. Connect the check to the app you are running in: [connect.md](connect.md).
+3. Read only the start page and what it points to, as a stranger would. What is next? Where is the newest version of each thing? What must never happen here? If a stranger could not tell, the page lacks something.
+
+If the folder uses Git, commit the workspace on its own, so that it can be undone on its own. Do not start Git in the folder of somebody who does not use it.
+
+## Tell the person
+
+In a few plain lines, without the names of these files unless they work with them every day:
+
+- what the folder knows now, with one example that shows it;
+- what you could not decide for them, at most three questions, the most urgent first;
+- what they may be asked to allow, once, so that the check runs by itself;
+- what to do next time: open the folder, say what they want.
