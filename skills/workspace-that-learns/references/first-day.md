@@ -6,6 +6,8 @@ The person sent one line and wants to stop explaining. At the end of this day, a
 
 Read what is there before you write anything: the newest files, the ones that contradict each other, and every instruction page that already exists (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and the like). Nobody may be there to answer questions, so find out what the files can tell you, and mark a guess as a guess.
 
+Compare the newest date in the papers with today. In a folder that has slept for months, an old task is neither open nor done. It is a question for the person.
+
 Old instruction pages are claims, not truth. Try each one: does the command run, does the file exist, does the code really do that? Keep what the person wants and what protects them. Correct what is wrong. Drop what a strong model does anyway ("write clean code", "think step by step").
 
 ## Leave these behind
@@ -37,6 +39,6 @@ If the folder uses Git, commit the workspace on its own, so that it can be undon
 In a few plain lines, without the names of these files unless they work with them every day:
 
 - what the folder knows now, with one example that shows it;
-- what you could not decide for them, at most three questions, the most urgent first;
+- what you could not decide for them, at most three questions, the most urgent first (they stand in `memory/now.md` as well, in case the answer comes in another chat);
 - what they may be asked to allow, once, so that the check runs by itself;
 - what to do next time: open the folder, say what they want.

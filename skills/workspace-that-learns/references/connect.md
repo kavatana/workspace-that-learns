@@ -61,4 +61,4 @@ The person has to look at new hooks once and trust them (`/hooks`). `.agents/` a
 
 Look up its hooks in its own documentation of today; names and formats change. You need an event when a session begins, whose output reaches the agent, and one when a turn ends, which can send the agent back once with a reason. `start hook` prints plain text. `stop hook` prints nothing, or `{"decision": "block", "reason": "…"}`. If the app wants another shape, put a small adapter beside the check and note it in `memory/changes.md`.
 
-No hooks at all, or the app does not let you write its settings? The line on the start page is enough for the beginning of a chat. Say so honestly, and be stricter with yourself about saving.
+No hooks at all, or the app refuses to let you write its settings? Do not look for a way around it. The line on the start page is enough for the beginning of a chat. Tell the person in one sentence what is missing and what they can say to get it, and be stricter with yourself about saving.

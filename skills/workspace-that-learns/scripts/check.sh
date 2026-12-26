@@ -39,7 +39,9 @@ me=$(cd "$(dirname "$0")" && pwd -P)/${0##*/}
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
 here=$PWD
 while [ ! -f "$memory/now.md" ] && [ "$PWD" != / ]; do cd .. || break; done
-if [ ! -f "$memory/now.md" ]; then
+if [ ! -f "$memory/now.md" ] && [ "$command" = marks ]; then
+  cd "$here" || exit 2 # the first day: marks are needed before there is anything else
+elif [ ! -f "$memory/now.md" ]; then
   [ "$command" = stop ] && exit 0
   echo "Workspace check: $here has no $memory/now.md yet. First day here: read references/first-day.md of the skill workspace-that-learns."
   [ "$command" = start ] && exit 0

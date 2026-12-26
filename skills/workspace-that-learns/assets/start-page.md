@@ -11,12 +11,13 @@ Before you make something, say back in two lines what you understood and what yo
 
 - `memory/now.md`: where the work stands
 - `memory/<subject>.md`: <what is in it>
+- `memory/changes.md`: what changed in this workspace, and why
 
 ## What holds here
 
 - <What the person wants or what protects them, with its reason. Only what most jobs need; the rest stands in the note of its subject.>
 
-Tried with: <the name of your model>
+Tried with: <the exact name of your model, such as claude-opus-5-6>
 
 ## While you work
 

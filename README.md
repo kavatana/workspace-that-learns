@@ -45,7 +45,7 @@ The agent reads the source, corrects the note, and goes on with what you asked f
 ## What it does not do
 
 - It does not move, change or delete your own files.
-- It sends nothing anywhere, and it changes no file. It is a short [shell script](skills/workspace-that-learns/scripts/check.sh) that you can read, with a [twin for Windows](skills/workspace-that-learns/scripts/check.ps1).
+- The check sends nothing anywhere, and it changes none of your files. It is a short [shell script](skills/workspace-that-learns/scripts/check.sh) that you can read, with a [twin for Windows](skills/workspace-that-learns/scripts/check.ps1).
 - It does not copy passwords or PINs into notes.
 - It does not switch itself on. Your app asks you once whether the check may run by itself.
 
@@ -53,7 +53,7 @@ The agent reads the source, corrects the note, and goes on with what you asked f
 
 The person wants the folder that is open now to become a workspace that learns.
 
-1. Copy the folder `skills/workspace-that-learns` of this repository to `.agents/skills/workspace-that-learns` in the person's folder. `npx skills add kavatana/workspace-that-learns` does it, and so does cloning the repository into a temporary folder and copying that one folder. Leave the rest of the repository out.
+1. Get the skill into `.agents/skills/workspace-that-learns` in the person's folder. It is only the folder `skills/workspace-that-learns` of this repository, six text files. Nothing has to be installed for it: `curl` can fetch each one from `https://raw.githubusercontent.com/kavatana/workspace-that-learns/main/skills/workspace-that-learns/`, namely `SKILL.md`, `references/first-day.md`, `references/connect.md`, `assets/start-page.md`, `scripts/check.sh` and `scripts/check.ps1`. A clone in a temporary folder does it as well, and so does a copy that is already on the person's computer.
 2. Read its `SKILL.md`, then follow `references/first-day.md`.
 
 ## Install it by hand

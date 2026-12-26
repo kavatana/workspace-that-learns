@@ -98,6 +98,11 @@ test("`marks` gives the lines for a new note, before it is written", () => {
   assert.equal(out, `timetable.txt | ${markOf(TIMETABLE)}\nclass messages.txt | ${markOf("hello\n")}\n`);
 });
 
+test("`marks` also works on the first day, before there is a now.md", () => {
+  const root = place({ "AGENTS.md": null, "memory/now.md": null });
+  assert.equal(run(root, ["marks", "timetable.txt"]).out, `timetable.txt | ${markOf(TIMETABLE)}\n`);
+});
+
 test("a folder as a source counts when a paper comes or goes, and not when one is edited", () => {
   const names = markOf("./deep/two.txt\n./one.txt\n");
   const root = place({ "memory/classes.md": note(`homework | ${names}`), "homework/one.txt": "essay\n", "homework/deep/two.txt": "x", "homework/.hidden": "x" });
@@ -338,6 +343,21 @@ test("a year of notes does not make the start of a session slow", () => {
   const { out } = run(root, ["start"]);
   assert.match(out, /^Workspace check: nothing needs a look/);
   assert.ok(Date.now() - began < 5_000, `${Date.now() - began} ms`);
+});
+
+test("the start page made from the template names every page that the first day leaves behind", () => {
+  const page = readFileSync(path.join(skill, "assets/start-page.md"), "utf8");
+  for (const name of ["memory/now.md", "memory/changes.md"]) assert.ok(page.includes(`\`${name}\``), name);
+});
+
+test("the README names every file of the skill, so that an agent can fetch them one by one", () => {
+  const page = readFileSync(path.join(path.dirname(path.dirname(skill)), "README.md"), "utf8");
+  const files = readdirSync(skill, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && !entry.name.startsWith("."));
+  for (const { parentPath, name } of files) {
+    const file = path.relative(skill, path.join(parentPath, name)).replaceAll("\\", "/");
+    assert.ok(page.includes(`\`${file}\``), file);
+  }
+  assert.match(page, new RegExp(`${["no", "one", "two", "three", "four", "five", "six", "seven", "eight"][files.length]} text files`));
 });
 
 /** The hook commands exactly as references/connect.md tells an agent to write them down: Claude Code, Claude Code on Windows, Codex. */

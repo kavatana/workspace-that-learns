@@ -190,7 +190,7 @@ function Ignored([string[]]$names) {
   $start.StandardOutputEncoding = $utf8
   $git = [Diagnostics.Process]::Start($start)
   $answer = $git.StandardOutput.ReadToEndAsync()
-  $bytes = $utf8.GetBytes(($names -join "`n") + "`n")
+  $bytes = $utf8.GetBytes("x`n" + ($names -join "`n") + "`n") # PowerShell 5.1 may put an invisible sign before the first name
   $git.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
   $git.StandardInput.Close()
   $answer.Result.Split("`n")
@@ -247,6 +247,7 @@ function Usage([string]$why = "") {
 $here = if ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).ProviderPath }
 $root = $here
 while ($root -and -not [IO.File]::Exists([IO.Path]::Combine($root, $memory, "now.md"))) { $root = [IO.Path]::GetDirectoryName($root) }
+if (-not $root -and $Command -ceq "marks") { $root = $here } # the first day: marks are needed before there is anything else
 if (-not $root) {
   if ($Command -ceq "stop") { exit 0 }
   Say "Workspace check: $here has no $memory/now.md yet. First day here: read references/first-day.md of the skill workspace-that-learns."
