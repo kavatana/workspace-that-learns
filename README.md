@@ -62,7 +62,13 @@ The person wants the folder that is open now to become a workspace that learns.
 npx skills add kavatana/workspace-that-learns
 ```
 
-or `gh skill install kavatana/workspace-that-learns`. Then ask your agent to use it.
+or, with the GitHub command line:
+
+```sh
+gh skill install kavatana/workspace-that-learns workspace-that-learns --agent codex --scope project
+```
+
+Both put it into `.agents/skills`, where every agent can reach it. Then send your agent this: "Make this folder a workspace that learns."
 
 ## Tests
 

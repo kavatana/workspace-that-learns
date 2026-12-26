@@ -2,6 +2,10 @@
 
 The person sent one line and wants to stop explaining. At the end of this day, any agent that opens the folder knows what they want, where things are, and what to do next, and something notices when that stops being true.
 
+## The skill has one place
+
+It belongs in `.agents/skills/workspace-that-learns` in the person's folder. Every command on these pages looks there, and every agent can reach it. An installer may have put it somewhere else, such as `.claude/skills` or the person's home folder. Then copy it to that place before you go on.
+
 ## Look first
 
 Read what is there before you write anything: the newest files, the ones that contradict each other, and every instruction page that already exists (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and the like). Nobody may be there to answer questions, so find out what the files can tell you, and mark a guess as a guess.
