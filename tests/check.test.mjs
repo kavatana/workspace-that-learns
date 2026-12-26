@@ -45,7 +45,7 @@ function age(root, name, minutesAgo) {
 }
 const plain = { MEMORY: "", CLAUDE_PROJECT_DIR: "" };
 function start(program, words, options) {
-  const all = windows ? ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", program, ...words] : [program, ...words];
+  const all = windows ? ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", program, ...words] : [program.replaceAll("\\", "/"), ...words];
   const done = spawnSync(shell, all, { encoding: "utf8", timeout: 60_000, ...options, env: { ...process.env, ...plain, ...options.env } });
   return { code: done.status, out: done.stdout.replaceAll("\r\n", "\n"), err: done.stderr };
 }
@@ -376,18 +376,17 @@ test("the command for Codex finds a workspace inside a bigger one, and is quiet 
 
 test("the Windows commands in connect.md work as they stand there", { skip: process.platform !== "win32" && "for Windows" }, () => {
   const [, claude, codex] = hooks();
-  const root = place();
-  write(root, "essay.txt", "new", 0);
+  const [root, second] = [place(), place()];
+  for (const each of [root, second]) write(each, "essay.txt", "new", 0);
   const env = { ...process.env, ...plain };
   const inClaude = ({ command, args }) =>
     answer(spawnSync(command, args.map((word) => word.replace("${CLAUDE_PROJECT_DIR}", root)), { cwd: tmpdir(), input: HOOK_INPUT, encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: root } }));
-  const inCodex = ({ commandWindows }) => answer(spawnSync(commandWindows, { shell: true, cwd: root, input: HOOK_INPUT, encoding: "utf8", env }));
+  const inCodex = ({ commandWindows }) => answer(spawnSync(commandWindows, { shell: true, cwd: second, input: HOOK_INPUT, encoding: "utf8", env }));
   for (const { code, out, err } of [inClaude(claude.start), inCodex(codex.start)]) {
     assert.equal(code, 0, err);
     assert.match(out, /Next: the outline for Writing/);
   }
-  assert.equal(JSON.parse(inClaude(claude.stop).out).decision, "block");
-  assert.equal(inCodex(codex.stop).out, "", "the second app does not ask again a moment later");
+  for (const { out } of [inClaude(claude.stop), inCodex(codex.stop)]) assert.equal(JSON.parse(out).decision, "block");
 });
 
 test("it also works from the folder where Claude Code keeps skills, and names itself where it really lies", () => {

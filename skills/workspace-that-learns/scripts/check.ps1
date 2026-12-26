@@ -180,20 +180,29 @@ function ReadPages {
   , $pages
 }
 
+# Those of these files that Git is told to ignore. PowerShell's own pipe would change the letters and the line ends.
+function Ignored([string[]]$names) {
+  $start = New-Object Diagnostics.ProcessStartInfo "git", "-c core.quotePath=false check-ignore --stdin"
+  $start.WorkingDirectory = $root
+  $start.UseShellExecute = $false
+  $start.RedirectStandardInput = $true
+  $start.RedirectStandardOutput = $true
+  $start.StandardOutputEncoding = $utf8
+  $git = [Diagnostics.Process]::Start($start)
+  $answer = $git.StandardOutput.ReadToEndAsync()
+  $bytes = $utf8.GetBytes(($names -join "`n") + "`n")
+  $git.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+  $git.StandardInput.Close()
+  $answer.Result.Split("`n")
+}
+
 # Work that is newer than now.md. Two minutes are allowed, because the files of a copy or a clone arrive one by one.
 function Unsaved {
   $limit = [IO.File]::GetLastWriteTimeUtc((Full "$memory/now.md")).AddMinutes(2)
   $late = @(FilesIn $root | Where-Object { $_.Time -gt $limit -and @("./AGENTS.md", "./CLAUDE.md") -cnotcontains $_.Name } | ForEach-Object { $_.Name.Substring(2) })
   if ($late.Count -and (There ".git")) {
-    try {
-      $OutputEncoding = $utf8
-      [Console]::OutputEncoding = $utf8
-      Push-Location -LiteralPath $root
-      $ignored = @($late | git -c core.quotePath=false check-ignore --stdin)
-      $late = @($late | Where-Object { $ignored -cnotcontains $_ })
-    }
-    catch { } # no Git here: then nothing is left out
-    finally { Pop-Location }
+    try { $ignored = Ignored $late } catch { $ignored = @() } # no Git on this computer: then nothing is left out
+    $late = @($late | Where-Object { $ignored -cnotcontains $_ })
   }
   $late = Sorted $late
   if (-not $late.Count) { return "" }
