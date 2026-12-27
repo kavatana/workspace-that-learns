@@ -307,6 +307,14 @@ test("it finds the place from a folder below it", () => {
   assert.match(run(root, ["start"], { cwd: path.join(root, "homework/writing") }).out, /Next: the outline for Writing/);
 });
 
+test("started by hand it looks at the folder it is started in, not at another one that is open in the app", () => {
+  const open = place({ "memory/now.md": "# Now\nThe other folder.\n" });
+  const root = place();
+  const env = { CLAUDE_PROJECT_DIR: open };
+  assert.match(run(root, ["start"], { env }).out, /the outline for Writing/);
+  assert.match(run(root, ["start", "hook"], { env, input: "{}" }).out, /The other folder/);
+});
+
 test("the notes may live in another folder", () => {
   const root = place({ "AGENTS.md": "# Place\n", "memory/now.md": null, "docs/agents/now.md": "Next: ship it.\n" });
   assert.match(run(root, ["start"], { env: { MEMORY: "docs/agents" } }).out, /Next: ship it\./);

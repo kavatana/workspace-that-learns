@@ -35,8 +35,8 @@ if command -v sha256sum >/dev/null 2>&1; then sum=sha256sum; else sum='shasum -a
 
 me=$(cd "$(dirname "$0")" && pwd -P)/${0##*/}
 
-# The place is the nearest folder, from here upwards, that holds the notes.
-cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
+# The place is the nearest folder, from here upwards, that holds the notes. An app may start its hook somewhere else.
+if [ "${2:-}" = hook ]; then cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0; fi
 here=$PWD
 while [ ! -f "$memory/now.md" ] && [ "$PWD" != / ]; do cd .. || break; done
 if [ ! -f "$memory/now.md" ] && [ "$command" = marks ]; then

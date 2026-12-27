@@ -243,8 +243,8 @@ function Usage([string]$why = "") {
   Finish 2
 }
 
-# The place is the nearest folder, from here upwards, that holds the notes.
-$here = if ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).ProviderPath }
+# The place is the nearest folder, from here upwards, that holds the notes. An app may start its hook somewhere else.
+$here = if ($env:CLAUDE_PROJECT_DIR -and $Names.Count -and $Names[0] -ceq "hook") { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).ProviderPath }
 $root = $here
 while ($root -and -not [IO.File]::Exists([IO.Path]::Combine($root, $memory, "now.md"))) { $root = [IO.Path]::GetDirectoryName($root) }
 if (-not $root -and $Command -ceq "marks") { $root = $here } # the first day: marks are needed before there is anything else

@@ -36,7 +36,7 @@ On Windows without `sh` (it comes with Git for Windows):
 }
 ```
 
-Claude Code finds skills in `.claude/skills/`. Link the one copy instead of making a second: `ln -s ../../.agents/skills/workspace-that-learns .claude/skills/workspace-that-learns`. Where links are not allowed, as on many Windows computers, leave it: the start page leads to the skill.
+Claude Code finds skills in `.claude/skills/`. Link the one copy instead of making a second: `ln -s ../../.agents/skills/workspace-that-learns .claude/skills/workspace-that-learns`. Where links are not allowed, as on many Windows computers, or where the app refused the settings, leave it: the start page leads to the skill.
 
 ## Codex and the ChatGPT desktop app
 
@@ -61,4 +61,4 @@ The person has to look at new hooks once and trust them (`/hooks`). `.agents/` a
 
 Look up its hooks in its own documentation of today; names and formats change. You need an event when a session begins, whose output reaches the agent, and one when a turn ends, which can send the agent back once with a reason. `start hook` prints plain text. `stop hook` prints nothing, or `{"decision": "block", "reason": "…"}`. If the app wants another shape, put a small adapter beside the check and note it in `memory/changes.md`.
 
-No hooks at all, or the app refuses to let you write its settings? Do not look for a way around it. The line on the start page is enough for the beginning of a chat. Tell the person in one sentence what is missing and what they can say to get it, and be stricter with yourself about saving. If the start page itself was refused, nothing leads the next chat to the notes: give them the sentence to begin with, "Read memory/now.md first."
+No hooks at all, or the app refuses to let you write its settings? Do not look for a way around it. The line on the start page is enough for the beginning of a chat. Tell the person what is missing and what they can say to get it, as [first-day.md](first-day.md) shows, and be stricter with yourself about saving.
