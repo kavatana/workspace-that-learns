@@ -5,7 +5,7 @@ license: MIT
 metadata:
   author: Ka Vatana
   source: https://github.com/kavatana/workspace-that-learns
-  version: "1.2.0"
+  version: "1.2.1"
 ---
 
 # A workspace that learns
