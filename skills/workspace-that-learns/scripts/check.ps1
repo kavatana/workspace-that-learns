@@ -299,7 +299,7 @@ switch -CaseSensitive ($Command) {
     $reason = @("Workspace check, before you finish.")
     if ($late) { $reason += "Not written down yet: $late changed after $memory/now.md was saved. Write there where the work stands now: decided, open, next." }
     if ($behind.Count) { $reason += "Put these notes right while you still know why, each with its new mark:"; $reason += $behind }
-    $reason += "Were you corrected, or did something go wrong? Change what made it possible, not only this result. Then finish; no need to tell the person about this check."
+    $reason += "Were you corrected, or did something go wrong? Change what made it possible, not only this result. Then finish."
     Say (ConvertTo-Json -Compress ([ordered]@{ decision = "block"; reason = ($reason -join "`n") }))
     Finish 0
   }

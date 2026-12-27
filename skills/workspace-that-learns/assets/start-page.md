@@ -9,8 +9,8 @@ Before you make something, say back in two lines what you understood and what yo
 
 ## Where things are
 
-- `memory/now.md`: where the work stands
-- `memory/<subject>.md`: <what is in it>
+- `memory/now.md`: where the work stands, and which other notes there are
+- <a folder or a page that most jobs need>
 - `memory/changes.md`: what changed in this workspace, and why
 
 ## What holds here

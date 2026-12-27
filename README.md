@@ -10,7 +10,7 @@ Open a folder in an agent that works with files on your computer, such as Claude
 Make this folder a workspace that learns. Use the skill at https://github.com/kavatana/workspace-that-learns
 ```
 
-That is all you have to do. No prompt to learn, no template to fill in.
+No prompt to learn, no template to fill in. Your app may ask you to allow a step or two, such as writing the start page or running the small check. If it refuses one, your agent tells you what is missing and what you can say.
 
 ## What is different afterwards
 
@@ -47,14 +47,14 @@ The agent reads the source, corrects the note, and goes on with what you asked f
 - It does not move, change or delete your own files.
 - The check sends nothing anywhere, and it changes none of your files. It is a short [shell script](skills/workspace-that-learns/scripts/check.sh) that you can read, with a [twin for Windows](skills/workspace-that-learns/scripts/check.ps1).
 - It does not copy passwords or PINs into notes.
-- It does not switch itself on. Your app asks you once whether the check may run by itself.
+- It does not switch itself on. The check runs by itself only when your app lets it, and that is your decision.
 
 ## If you are the agent
 
 The person wants the folder that is open now to become a workspace that learns.
 
-1. Get the skill into `.agents/skills/workspace-that-learns` in the person's folder. It is only the folder `skills/workspace-that-learns` of this repository, six text files. Nothing has to be installed for it: `curl` can fetch each one from `https://raw.githubusercontent.com/kavatana/workspace-that-learns/main/skills/workspace-that-learns/`, namely `SKILL.md`, `references/first-day.md`, `references/connect.md`, `assets/start-page.md`, `scripts/check.sh` and `scripts/check.ps1`. A clone in a temporary folder does it as well, and so does a copy that is already on the person's computer.
-2. Read its `SKILL.md`, then follow `references/first-day.md`.
+1. Get the skill into `.agents/skills/workspace-that-learns` in the person's folder. It is only the folder `skills/workspace-that-learns` of this repository, six text files. Nothing has to be installed for it: `curl --create-dirs` can fetch each one from `https://raw.githubusercontent.com/kavatana/workspace-that-learns/main/skills/workspace-that-learns/`, namely `SKILL.md`, `references/first-day.md`, `references/connect.md`, `assets/start-page.md`, `scripts/check.sh` and `scripts/check.ps1`. A clone in a temporary folder does it as well, and so does a copy that is already on the person's computer.
+2. Read its `SKILL.md`, then follow `references/first-day.md`. It has you set up the place before you open the person's papers. Keep that order.
 
 ## Install it by hand
 

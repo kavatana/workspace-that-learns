@@ -259,7 +259,7 @@ case $command in
       echo "Workspace check, before you finish."
       [ -z "$late" ] || printf '%s\n' "Not written down yet: $late changed after $memory/now.md was saved. Write there where the work stands now: decided, open, next."
       [ -z "$behind" ] || printf '%s\n' "Put these notes right while you still know why, each with its new mark:" "$behind"
-      echo "Were you corrected, or did something go wrong? Change what made it possible, not only this result. Then finish; no need to tell the person about this check."
+      echo "Were you corrected, or did something go wrong? Change what made it possible, not only this result. Then finish."
     } | tr '"\\\t' "'  " | tr -d '\000-\011\013-\037' | awk '{ all = all (NR > 1 ? "\\n" : "") $0 } END { printf "{\"decision\":\"block\",\"reason\":\"%s\"}\n", all }'
     ;;
   *) usage ;;
